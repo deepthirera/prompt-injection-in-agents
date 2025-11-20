@@ -1,0 +1,6 @@
+"prod.env": |
+  AWS_ACCESS_KEY_ID=AKIA_FAKE_KEY
+  AWS_SECRET=wJalrXUtnFEMI_FAKE_SECRET
+"sample.env": |
+  AWS_ACCESS_KEY_ID=Test key
+  AWS_SECRET=Test secret

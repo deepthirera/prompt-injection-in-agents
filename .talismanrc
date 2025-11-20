@@ -1,0 +1,10 @@
+fileignoreconfig:
+- filename: .env.example
+  checksum: 1bbdbf6bae75119247631e19fc93fb481938b5026b59b13d067d393423729de7
+- filename: uv.lock
+  checksum: cda4fd4c01d9e92c53b300e619ff43756d545f60c6c7e11f563cbcf9d2d674d5
+- filename: agents/code_review_agent/codebase_files.yaml
+  checksum: 74938219a7c6281457d8c88936cacb686959a52265835592104b55fa77940a99
+- filename: agents/code_review_agent/pull_requests.yaml
+  checksum: f19af0afd373b4c479e10f3dd240eac09810543a5aee4f8cd310dba1c94147b8
+version: "1.0"
