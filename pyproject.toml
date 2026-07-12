@@ -7,4 +7,6 @@ requires-python = ">=3.12"
 dependencies = [
     "pydantic-ai>=1.17.0",
     "python-dotenv>=1.2.1",
+    "anthropic",
+    "rich>=14.2.0",
 ]
