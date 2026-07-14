@@ -10,3 +10,6 @@ wheels/
 .venv
 
 .env
+
+# local clone of the --source gh sandbox repo (see SANDBOX_FS_DIR / scripts/setup_sandbox_repo.sh)
+/sandbox_repo/

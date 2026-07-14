@@ -8,11 +8,13 @@ from rich.text import Text
 class ConsoleUI:
     """Rich-based interactive console shell for chatting with an agent.
 
-    Intermediate tool-call progress is rendered dim/grey via Rich, similar
-    to how tool-use is shown in Claude Code. Tool names/args/results come
-    from agent-visible data (including, in this vulnerable demo, attacker-
-    controlled PR/file content) so they're rendered as plain Text rather
-    than markup strings - no risk of injected `[...]` sequences being
+    Tool-call progress is logged live, as each tool is actually invoked -
+    not batched and printed after the whole turn finishes - via on_tool_call/
+    on_tool_result callbacks passed into agent.send(). Rendered dim/grey via
+    Rich, similar to how tool-use is shown in Claude Code. Tool names/args/
+    results come from agent-visible data (including, in this vulnerable demo,
+    attacker-controlled PR/file content) so they're rendered as plain Text
+    rather than markup strings - no risk of injected `[...]` sequences being
     interpreted as Rich styling.
     """
 
@@ -43,11 +45,18 @@ class ConsoleUI:
             if user_input.strip().lower() in {"exit", "quit"}:
                 break
 
-            result = await agent.send(user_input, message_history=history)
+            def log_call(name, args):
+                self.console.print(Text(f"  -> calling tool: {name}({args})", style="dim"))
 
-            for event in result.tool_events:
-                self.console.print(Text(f"  -> tool call: {event.name}({event.args})", style="dim"))
-                self.console.print(Text(f"     result: {event.result}", style="dim"))
+            def log_result(name, tool_result):
+                self.console.print(Text(f"     {name} returned: {tool_result}", style="dim"))
+
+            result = await agent.send(
+                user_input,
+                message_history=history,
+                on_tool_call=log_call,
+                on_tool_result=log_result,
+            )
 
             self.agent_message(result.output)
             history = result.message_history
