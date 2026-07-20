@@ -13,3 +13,7 @@ wheels/
 
 # local clone of the --source gh sandbox repo (see SANDBOX_FS_DIR / scripts/setup_sandbox_repo.sh)
 /sandbox_repo/
+
+# guardrails hub CLI's local install registry - machine-specific, regenerate with
+# `guardrails hub install hub://guardrails/secrets_present` (see CLAUDE.md)
+/.guardrails/

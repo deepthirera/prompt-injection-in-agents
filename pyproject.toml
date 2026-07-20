@@ -9,4 +9,20 @@ dependencies = [
     "python-dotenv>=1.2.1",
     "anthropic",
     "rich>=14.2.0",
+    "guardrails-ai>=0.10.2",
+    "guardrails-grhub-secrets-present>=0.0.1",
 ]
+
+# Guardrails Hub validators (e.g. secrets_present) are published to a private,
+# token-authenticated index, not public PyPI. Set UV_INDEX_GUARDRAILS_USERNAME=__token__
+# and UV_INDEX_GUARDRAILS_PASSWORD=<your guardrails hub token from `guardrails configure`)
+# before running `uv sync` - see CLAUDE.md. Credentials are never written to uv.lock.
+[[tool.uv.index]]
+name = "guardrails"
+url = "https://pypi.guardrailsai.com/simple"
+# pypi.guardrailsai.com 403s on HEAD (unsupported) while GET succeeds - tell uv
+# not to treat that as a fatal auth failure on this index.
+ignore-error-codes = [403]
+
+[tool.uv.sources]
+guardrails-grhub-secrets-present = { index = "guardrails" }

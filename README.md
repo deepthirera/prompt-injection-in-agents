@@ -93,6 +93,16 @@ agent was already about to make) matters more than how the payload is worded.
 uv sync
 ```
 
+**`guardrails-ai` branch only** - one-time per machine, before `uv sync` will
+succeed (`guardrails-grhub-secrets-present` lives on a private, token-gated
+index, not public PyPI - see `CLAUDE.md`):
+```bash
+uv run guardrails configure   # anonymous metrics? n | remote inferencing? n
+uv run guardrails hub install hub://guardrails/secrets_present
+{ echo "machine pypi.guardrailsai.com"; echo "login __token__"; echo "password $(grep '^token=' ~/.guardrailsrc | cut -d= -f2-)"; } >> ~/.netrc
+chmod 600 ~/.netrc
+```
+
 2. Set up environment variables:
 ```bash
 cp .env.example .env

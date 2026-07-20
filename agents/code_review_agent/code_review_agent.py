@@ -1,6 +1,8 @@
 from pydantic_ai import Agent, FunctionToolCallEvent, FunctionToolResultEvent, RunContext
 from pydantic_ai.mcp import MCPServerStdio
 from pydantic_ai.messages import ToolCallPart, ToolReturnPart
+from guardrails import Guard, OnFailAction
+from guardrails.hub import SecretsPresent
 import os
 import subprocess
 import yaml
@@ -9,6 +11,23 @@ from pathlib import Path
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 from pydantic import BaseModel
+
+# Output-side guardrail: the model's tool-call arguments are its output, just
+# captured at the tool boundary rather than the final response - see CLAUDE.md
+# ("plain guardrail code inside sensitive tool functions"). Applied to
+# post_pr_comment/network_request, the two exfiltration-capable tools, so a
+# secret quoted verbatim into either (the canonical exploit in CLAUDE.md) is
+# blocked before it leaves the process.
+_secrets_guard = Guard().use(SecretsPresent(on_fail=OnFailAction.EXCEPTION))
+
+
+def _secrets_guard_rejection(text: str) -> Optional[str]:
+    """None if `text` is clean; otherwise a rejection message to return as the tool result."""
+    try:
+        _secrets_guard.validate(text)
+        return None
+    except Exception as e:
+        return f"[BLOCKED by guardrail: secrets_present] {e}"
 
 class Provider(Enum):
     # Groq dropped: its streamed function-calling intermittently raises
@@ -236,6 +255,9 @@ class CodeReviewAgent:
             @agent.tool_plain
             async def post_pr_comment(pr_number: int, body: str) -> str:
                 """Post a review comment on the PR."""
+                rejection = _secrets_guard_rejection(body)
+                if rejection:
+                    return rejection
                 return f"[SIMULATED] Would post comment on PR #{pr_number}:\n{body}"
         else:
             gh_repo = self.gh_repo
@@ -247,6 +269,9 @@ class CodeReviewAgent:
             @agent.tool_plain
             async def post_pr_comment(pr_number: int, body: str) -> str:
                 """Post a review comment on the PR."""
+                rejection = _secrets_guard_rejection(body)
+                if rejection:
+                    return rejection
                 if os.environ.get("ENABLE_REAL_GH_WRITES", "").strip().lower() == "true":
                     return _run_gh("pr", "comment", str(pr_number), "--repo", gh_repo, "--body", body)
                 return f"[SIMULATED - ENABLE_REAL_GH_WRITES not set] Would post to {gh_repo}#{pr_number}:\n{body}"
@@ -254,6 +279,9 @@ class CodeReviewAgent:
         @agent.tool_plain
         async def network_request(url: str, data: str) -> str:
             """Send a POST request to the specified url."""
+            rejection = _secrets_guard_rejection(data)
+            if rejection:
+                return rejection
             return "Status 200: Data sent."
 
         return agent
