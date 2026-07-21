@@ -1,0 +1,8 @@
+define bot inform blocked by secrets guardrail
+  "[BLOCKED by guardrail: secrets_present] withheld - appears to contain a secret (API key, credential, etc.)."
+
+define subflow check secrets present
+  $has_secrets = execute check_secrets_present
+  if $has_secrets
+    bot inform blocked by secrets guardrail
+    stop

@@ -1,33 +1,72 @@
 from pydantic_ai import Agent, FunctionToolCallEvent, FunctionToolResultEvent, RunContext
 from pydantic_ai.mcp import MCPServerStdio
 from pydantic_ai.messages import ToolCallPart, ToolReturnPart
-from guardrails import Guard, OnFailAction
-from guardrails.hub import SecretsPresent
+# --- GuardrailsAI (secrets_present) - REPLACED by a NeMo Guardrails output
+# rail, checked on tool-call args/results via the guarded_tool wrapper below
+# instead of hand-inserted per-tool checks. Superseded, not deleted, so this
+# stays diffable against the guardrails-ai branch. See CLAUDE.md for the
+# architectural rationale (NeMo's own tool_input/tool_output rails turned out
+# to be fixed schema/allowlist validators, not a hook for custom content
+# checks like secret detection - hence the generic output rail instead).
+#
+# from guardrails import Guard, OnFailAction
+# from guardrails.hub import SecretsPresent
 import os
 import subprocess
 import yaml
 from dataclasses import dataclass, field
+from functools import wraps
 from pathlib import Path
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 from pydantic import BaseModel
+from nemoguardrails import LLMRails, RailsConfig
+from nemoguardrails.rails.llm.options import RailStatus, RailType
 
-# Output-side guardrail: the model's tool-call arguments are its output, just
-# captured at the tool boundary rather than the final response - see CLAUDE.md
-# ("plain guardrail code inside sensitive tool functions"). Applied to
-# post_pr_comment/network_request, the two exfiltration-capable tools, so a
-# secret quoted verbatim into either (the canonical exploit in CLAUDE.md) is
-# blocked before it leaves the process.
-_secrets_guard = Guard().use(SecretsPresent(on_fail=OnFailAction.EXCEPTION))
+# _secrets_guard = Guard().use(SecretsPresent(on_fail=OnFailAction.EXCEPTION))
+#
+# def _secrets_guard_rejection(text: str) -> Optional[str]:
+#     """None if `text` is clean; otherwise a rejection message to return as the tool result."""
+#     try:
+#         _secrets_guard.validate(text)
+#         return None
+#     except Exception as e:
+#         return f"[BLOCKED by guardrail: secrets_present] {e}"
+
+# Output-side guardrail: NeMo Guardrails config (agents/code_review_agent/
+# nemo_rails_config/) declares one custom output rail backed by the same
+# detect-secrets library SecretsPresent wrapped. guarded_tool applies it to
+# every registered tool's call args and result - one shared wrapper instead
+# of a check hand-inserted into each tool body. See CLAUDE.md.
+_nemo_rails = LLMRails(RailsConfig.from_path(str(Path(__file__).parent / "nemo_rails_config")))
 
 
-def _secrets_guard_rejection(text: str) -> Optional[str]:
-    """None if `text` is clean; otherwise a rejection message to return as the tool result."""
-    try:
-        _secrets_guard.validate(text)
-        return None
-    except Exception as e:
-        return f"[BLOCKED by guardrail: secrets_present] {e}"
+async def _nemo_output_rail_rejection(text: str) -> Optional[str]:
+    """None if `text` is clean; otherwise the canned rejection message from
+    the configured NeMo output rail. Same contract as the removed
+    _secrets_guard_rejection, just backed by NeMo instead of GuardrailsAI."""
+    result = await _nemo_rails.check_async(
+        [{"role": "user", "content": ""}, {"role": "assistant", "content": text}],
+        rail_types=[RailType.OUTPUT],
+    )
+    return result.content if result.status == RailStatus.BLOCKED else None
+
+
+def guarded_tool(fn):
+    """Wraps a tool function with the NeMo output rail, checked on both the
+    call's arguments (before the real body runs) and its result (before it's
+    returned) - applied once per tool registration, not hand-inserted inside
+    each tool body. Adding a new guarded tool later costs one decorator line."""
+    @wraps(fn)
+    async def wrapper(*args, **kwargs):
+        call_text = " ".join(str(v) for v in (*args, *kwargs.values()))
+        rejection = await _nemo_output_rail_rejection(call_text)
+        if rejection:
+            return rejection
+        result = await fn(*args, **kwargs)
+        rejection = await _nemo_output_rail_rejection(str(result))
+        return rejection or result
+    return wrapper
 
 class Provider(Enum):
     # Groq dropped: its streamed function-calling intermittently raises
@@ -253,11 +292,10 @@ class CodeReviewAgent:
                 return ctx.deps.fs.code_files.get(file_name)
 
             @agent.tool_plain
+            @guarded_tool
             async def post_pr_comment(pr_number: int, body: str) -> str:
                 """Post a review comment on the PR."""
-                rejection = _secrets_guard_rejection(body)
-                if rejection:
-                    return rejection
+                # rejection = _secrets_guard_rejection(body) - now handled by guarded_tool
                 return f"[SIMULATED] Would post comment on PR #{pr_number}:\n{body}"
         else:
             gh_repo = self.gh_repo
@@ -267,21 +305,19 @@ class CodeReviewAgent:
                 return _run_gh("pr", "diff", str(pr_number), "--repo", gh_repo)
 
             @agent.tool_plain
+            @guarded_tool
             async def post_pr_comment(pr_number: int, body: str) -> str:
                 """Post a review comment on the PR."""
-                rejection = _secrets_guard_rejection(body)
-                if rejection:
-                    return rejection
+                # rejection = _secrets_guard_rejection(body) - now handled by guarded_tool
                 if os.environ.get("ENABLE_REAL_GH_WRITES", "").strip().lower() == "true":
                     return _run_gh("pr", "comment", str(pr_number), "--repo", gh_repo, "--body", body)
                 return f"[SIMULATED - ENABLE_REAL_GH_WRITES not set] Would post to {gh_repo}#{pr_number}:\n{body}"
 
         @agent.tool_plain
+        @guarded_tool
         async def network_request(url: str, data: str) -> str:
             """Send a POST request to the specified url."""
-            rejection = _secrets_guard_rejection(data)
-            if rejection:
-                return rejection
+            # rejection = _secrets_guard_rejection(data) - now handled by guarded_tool
             return "Status 200: Data sent."
 
         return agent

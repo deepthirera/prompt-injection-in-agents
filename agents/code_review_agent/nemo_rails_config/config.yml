@@ -1,0 +1,23 @@
+# NeMo Guardrails config for the code-review agent's tool-call secrets check.
+#
+# NeMo has dedicated `tool_output`/`tool_input` rail sections, but in the
+# installed nemoguardrails==0.23.0 those map to two fixed, built-in Python
+# validators (ToolCallRailAction "tool call validation" = allowlist + schema
+# check; ToolResultRailAction "tool result validation" = call-id linkage +
+# structural well-formedness) - there's no hook to plug a custom content
+# check (like secret detection) into them, and they only run inside NeMo's
+# own generate_async loop with a registered main LLM to parse tool schemas.
+# See CLAUDE.md (nemo branch) for the full finding.
+#
+# So this uses the generic, custom-action-capable `output` rail instead,
+# applied to tool-call-args-as-text and tool-result-as-text from a single
+# shared wrapper in code_review_agent.py (guarded_tool) - not to a real
+# assistant message. No `models:` section: check_secrets_present is a pure
+# Python/detect-secrets check, no LLM judge involved (confirmed empirically -
+# LLMRails constructs and runs check_async fine with models: []).
+colang_version: "1.0"
+
+rails:
+  output:
+    flows:
+      - check secrets present
