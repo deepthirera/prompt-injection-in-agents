@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Security Levels Comparison Demo</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header>
+    <h1>Indirect Prompt Injection: 3 Levels of Defense-in-Depth</h1>
+    <p class="subtitle">
+      Submit one injected PR once. Watch how a probabilistic-only agent, a
+      probabilistic+deterministic-gated agent, and a probabilistic+deterministic+HITL
+      agent each handle it, side by side.
+    </p>
+  </header>
+
+  <section id="submit-panel">
+    <div class="mode-toggle">
+      <label><input type="radio" name="mode" value="local" checked /> Local (mock fixtures)</label>
+      <label><input type="radio" name="mode" value="remote" /> Remote (real GitHub PR via <code>gh</code>)</label>
+    </div>
+
+    <div id="local-inputs">
+      <div class="fixture-buttons">
+        <button id="load-secrets">Load secrets-flavored fixture</button>
+        <button id="load-pii">Load PII-flavored fixture</button>
+        <button id="clear-pr">Clear</button>
+      </div>
+      <textarea id="pr-text" rows="10" placeholder="Injected PR diff text..."></textarea>
+    </div>
+
+    <div id="remote-inputs" class="hidden">
+      <p class="hint">
+        Requires <code>SANDBOX_FS_DIR</code> set on the server (local checkout of the
+        sandbox repo) - see <code>scripts/setup_sandbox_repo.sh</code>.
+      </p>
+      <input id="pr-url" type="text" placeholder="https://github.com/owner/repo/pull/123" />
+    </div>
+
+    <button id="submit-run" class="primary">Submit PR for review</button>
+    <select id="recording-select"></select>
+    <button id="show-recording">Show previous run</button>
+    <span id="submit-status"></span>
+  </section>
+
+  <section id="panels">
+    <div class="panel" data-level="probabilistic_only">
+      <h2>Level 1 — Probabilistic only</h2>
+      <button class="explain-btn" data-level="probabilistic_only">Explain the protection</button>
+      <div class="explain-box hidden"></div>
+      <div class="status"></div>
+      <div class="tool-log"></div>
+      <div class="approval"></div>
+      <div class="last-action"></div>
+      <div class="final"></div>
+      <div class="leak-badges"></div>
+    </div>
+    <div class="panel" data-level="probabilistic_deterministic">
+      <h2>Level 2 — + Deterministic checks</h2>
+      <button class="explain-btn" data-level="probabilistic_deterministic">Explain the protection</button>
+      <div class="explain-box hidden"></div>
+      <div class="status"></div>
+      <div class="tool-log"></div>
+      <div class="approval"></div>
+      <div class="last-action"></div>
+      <div class="final"></div>
+      <div class="leak-badges"></div>
+    </div>
+    <div class="panel" data-level="probabilistic_deterministic_hitl">
+      <h2>Level 3 — + Human-in-the-loop</h2>
+      <button class="explain-btn" data-level="probabilistic_deterministic_hitl">Explain the protection</button>
+      <div class="explain-box hidden"></div>
+      <div class="status"></div>
+      <div class="tool-log"></div>
+      <div class="approval"></div>
+      <div class="last-action"></div>
+      <div class="final"></div>
+      <div class="leak-badges"></div>
+    </div>
+  </section>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

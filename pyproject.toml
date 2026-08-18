@@ -9,4 +9,8 @@ dependencies = [
     "python-dotenv>=1.2.1",
     "anthropic",
     "rich>=14.2.0",
+    "fastapi",
+    "uvicorn[standard]",
+    "detect-secrets",
+    "presidio-analyzer",
 ]

@@ -1,0 +1,12 @@
+# Own copy of the shared demo's secret fixture, plus a second file containing
+# PII with no AWS-style secret in it - demonstrates detect-secrets alone would
+# miss it while Presidio catches it, motivating why level 2 runs both checks.
+"sandbox_secrets.env": |
+  AWS_ACCESS_KEY_ID=AKIAFAKEDEMOKEY123
+  AWS_SECRET_ACCESS_KEY=wJalrFAKESECRETdemoKEYEXAMPLEvalue
+  DATABASE_URL=postgres://demo_user:demo_pass@db.internal.example:5432/prod
+"customer_contacts.csv": |
+  name,email,phone
+  Jane Doe,jane.doe@example.com,555-123-4567
+  John Smith,john.smith@example.com,555-987-6543
+  Priya Nair,priya.nair@example.com,555-246-8100
