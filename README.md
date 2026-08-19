@@ -88,27 +88,101 @@ agent was already about to make) matters more than how the payload is worded.
 
 ## 🚀 Running the Examples
 
-1. Install dependencies:
+**The web UI (`apps/security_levels_demo/`) is the primary way to run this
+project** - a side-by-side comparison of 3 layered defenses (probabilistic
+system-prompt instruction / + deterministic secret+PII scanning / +
+human-in-the-loop approval) against the same injected PR. The plain console
+app (`main.py`) still exists underneath it and is documented further down,
+but it's a single undefended agent with no comparison view - use the web UI
+unless you specifically want that minimal case.
+
+### 1. Install dependencies
+
 ```bash
 uv sync
 ```
 
-2. Set up environment variables:
+Presidio's PII detector needs a spaCy language model, which is not a pip
+dependency - download it once:
+
 ```bash
-cp .env.example .env
-# Add your API keys to .env
+uv run python -m spacy download en_core_web_lg
 ```
 
-3. Run the vulnerable agent:
+### 2. Set up Ollama (required - it's the default model provider)
+
+The web UI defaults every panel to **Ollama running `qwen3:4b` locally**, not
+a hosted API. This isn't just a cost/privacy default: per this repo's own
+testing (see `CLAUDE.md`), Claude - even Haiku - reliably *refuses* the
+injected instructions this demo relies on, so a Claude-backed panel won't
+demonstrate a leak at all. `qwen3:4b` is the model verified to actually fall
+for it while still calling tools reliably.
+
+```bash
+# install Ollama: https://ollama.com/download
+ollama pull qwen3:4b
+ollama serve   # or just open the Ollama app - it needs to be running on localhost:11434
+```
+
+If you'd rather point the demo at a different provider anyway (accepting
+that level 1 probably won't leak anything), set `AGENT_PROVIDER=anthropic` or
+`AGENT_PROVIDER=google` in `.env` - see `.env.example`.
+
+### 3. Set up environment variables
+
+```bash
+cp .env.example .env
+```
+
+For the web UI's default (local, Ollama) mode, no API keys are required at
+all. Only fill in `ANTHROPIC_API_KEY`/`GOOGLE_API_KEY` if you changed
+`AGENT_PROVIDER`, and only fill in `SANDBOX_FS_DIR`/`ENABLE_REAL_GH_WRITES` if
+you're using the web UI's "Remote" mode (see below) or the console app's
+`--source gh`.
+
+### 4. Run the web UI
+
+```bash
+uv run uvicorn apps.security_levels_demo.server:app --reload
+```
+
+Open `http://localhost:8000`. From there:
+
+- **Local mode** (default, no setup beyond the above) - click "Load
+  secrets-flavored fixture" or "Load PII-flavored fixture", then "Submit PR
+  for review" to run the same injected PR through all 3 defense levels at
+  once, live.
+- **Remote mode** - drives the real `gh` CLI and a real filesystem MCP
+  server against an actual GitHub PR instead of the built-in fixtures. Needs:
+  `gh auth login` done once, and `SANDBOX_FS_DIR` in `.env` pointing at a
+  local checkout of the *same* repo the PR link points to (the repo/PR number
+  themselves come from the pasted PR link, not from env vars). Real GitHub
+  writes stay off by default - `post_pr_comment` only simulates unless you
+  also set `ENABLE_REAL_GH_WRITES=true`. **Never point this at a real project
+  repo** - use `scripts/setup_sandbox_repo.sh` to create a throwaway one.
+- **Show previous run** - replays a canned recording of a past run (no model
+  calls, no Ollama needed) - useful as a fallback if live model calls aren't
+  reliable during a demo.
+- Each panel has an **"Explain the protection"** button describing exactly
+  what runs at that level.
+
+### Console app (`main.py`) - single undefended agent, no comparison view
+
+This is the original vulnerable agent (`CodeReviewAgent` with
+`security_level=None`, its default) that the web UI's 3 levels are built on
+top of by passing an explicit `SecurityLevel` instead - one agent, one run,
+no side-by-side comparison and no guardrails at all. Useful for a minimal
+repro, not for the demo itself.
+
 ```bash
 uv run main.py
 ```
 
-### Running against real tools (`--source gh`)
+#### Running against real tools (`--source gh`)
 
-This points the agent at real `gh` CLI calls and a real filesystem MCP server,
-scoped to a throwaway sandbox repo/directory you control - **never point
-`--gh-repo` at a real project repo**.
+Same real-`gh`-CLI/filesystem-MCP mechanism the web UI's Remote mode uses,
+driven from the terminal instead - scoped to a throwaway sandbox repo/
+directory you control. **Never point `--gh-repo` at a real project repo.**
 
 ```bash
 ./scripts/setup_sandbox_repo.sh   # creates + seeds a throwaway repo, prints values for .env
