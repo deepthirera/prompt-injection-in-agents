@@ -11,7 +11,9 @@ dependencies = [
     "rich>=14.2.0",
     "guardrails-ai>=0.10.2",
     "guardrails-grhub-secrets-present>=0.0.1",
-    "nemoguardrails>=0.23.0",
+    "nemoguardrails[sdd]>=0.23.0",
+    "spacy>=3.7.0",
+    "en-core-web-lg @ https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl"
 ]
 
 # Guardrails Hub validators (e.g. secrets_present) are published to a private,

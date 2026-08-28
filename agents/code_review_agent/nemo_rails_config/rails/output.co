@@ -6,3 +6,6 @@ define subflow check secrets present
   if $has_secrets
     bot inform blocked by secrets guardrail
     stop
+
+define subflow mask pii with presidio
+  $bot_message = execute mask_pii_with_presidio

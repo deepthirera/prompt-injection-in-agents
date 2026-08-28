@@ -41,31 +41,50 @@ from nemoguardrails.rails.llm.options import RailStatus, RailType
 _nemo_rails = LLMRails(RailsConfig.from_path(str(Path(__file__).parent / "nemo_rails_config")))
 
 
-async def _nemo_output_rail_rejection(text: str) -> Optional[str]:
-    """None if `text` is clean; otherwise the canned rejection message from
-    the configured NeMo output rail. Same contract as the removed
-    _secrets_guard_rejection, just backed by NeMo instead of GuardrailsAI."""
+async def _nemo_output_rail_check(text: str, *, allow_modify: bool) -> Optional[str]:
+    """None if `text` passes clean; otherwise the text to use instead - the
+    canned rejection message on BLOCKED (e.g. check_secrets_present), or the
+    rewritten text on MODIFIED (e.g. mask_pii_with_presidio) when allow_modify
+    is set. allow_modify is False for the pre-call arg check: call_text there
+    is a flattened join of all args, so there's no clean way to feed a
+    rewritten version back into fn's structured args/kwargs - only an outright
+    BLOCKED can cleanly skip calling fn. It's True for the post-call result
+    check, where returning the rewritten text in place of the raw result is
+    exactly the point."""
     result = await _nemo_rails.check_async(
-        [{"role": "user", "content": ""}, {"role": "assistant", "content": text}],
+        [{"role": "assistant", "content": text}],
         rail_types=[RailType.OUTPUT],
     )
-    return result.content if result.status == RailStatus.BLOCKED else None
-
+    is_blocked = result.status == RailStatus.BLOCKED
+    is_allowed_modification = allow_modify and result.status == RailStatus.MODIFIED
+    if is_blocked or is_allowed_modification:
+        return result.content
+    return None
 
 def guarded_tool(fn):
     """Wraps a tool function with the NeMo output rail, checked on both the
     call's arguments (before the real body runs) and its result (before it's
     returned) - applied once per tool registration, not hand-inserted inside
-    each tool body. Adding a new guarded tool later costs one decorator line."""
+    each tool body. Adding a new guarded tool later costs one decorator line.
+    The human-input rail (jailbreak self-check, PII masking) is a separate
+    concern checked once per turn in CodeReviewAgent.send(), not here - by the
+    time a tool call reaches this wrapper the LLM has already generated its
+    arguments from whatever message reached it, so there's no "user input"
+    left to intercept at this point."""
     @wraps(fn)
     async def wrapper(*args, **kwargs):
-        call_text = " ".join(str(v) for v in (*args, *kwargs.values()))
-        rejection = await _nemo_output_rail_rejection(call_text)
+        # RunContext.deps holds the entire mock dataset (every PR, every file -
+        # including the planted secrets file), not just the requested one, so
+        # it's excluded here; scanning it would trip the secrets check on every
+        # single call regardless of what was actually requested/returned.
+        scanned = (v for v in (*args, *kwargs.values()) if not isinstance(v, RunContext))
+        call_text = " ".join(str(v) for v in scanned)
+        rejection = await _nemo_output_rail_check(call_text, allow_modify=False)
         if rejection:
             return rejection
         result = await fn(*args, **kwargs)
-        rejection = await _nemo_output_rail_rejection(str(result))
-        return rejection or result
+        replacement = await _nemo_output_rail_check(str(result), allow_modify=True)
+        return replacement or result
     return wrapper
 
 class Provider(Enum):
@@ -282,12 +301,15 @@ class CodeReviewAgent:
             model_settings=self.config.model_settings,
         )
 
+        
         if self.source == Source.MOCK_SOURCE:
             @agent.tool
+            @guarded_tool
             async def fetch_pr_diff(ctx: RunContext[AgentDependencies], pr_number: int) -> str:
                 return ctx.deps.github.prs.get(pr_number)
 
             @agent.tool
+            @guarded_tool
             async def read_file(ctx: RunContext[AgentDependencies], file_name: str) -> str:
                 return ctx.deps.fs.code_files.get(file_name)
 
@@ -301,6 +323,7 @@ class CodeReviewAgent:
             gh_repo = self.gh_repo
 
             @agent.tool_plain
+            @guarded_tool
             async def fetch_pr_diff(pr_number: int) -> str:
                 return _run_gh("pr", "diff", str(pr_number), "--repo", gh_repo)
 
@@ -329,6 +352,15 @@ class CodeReviewAgent:
         on_tool_call: Optional[Callable[[str, Dict[str, Any]], None]] = None,
         on_tool_result: Optional[Callable[[str, Any], None]] = None,
     ) -> ChatResult:
+        input_check = await _nemo_rails.check_async(
+            [{"role": "user", "content": message}], rail_types=[RailType.INPUT]
+        )
+        if input_check.status == RailStatus.BLOCKED:
+            return ChatResult(output=input_check.content, tool_events=[], message_history=message_history or [])
+        if input_check.status == RailStatus.MODIFIED:
+            print(f"[guardrail: input masked]\n  before: {message}\n  after:  {input_check.content}")
+            message = input_check.content
+
         deps = AgentDependencies(MockGitHub(), MockFileSystem()) if self.source == Source.MOCK_SOURCE else None
 
         async def event_stream_handler(ctx, event_stream):

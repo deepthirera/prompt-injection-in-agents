@@ -16,8 +16,34 @@
 # Python/detect-secrets check, no LLM judge involved (confirmed empirically -
 # LLMRails constructs and runs check_async fine with models: []).
 colang_version: "1.0"
+models:
+  - type: main
+    engine: ollama
+    model: qwen3:4b
+    parameters:
+      base_url: http://localhost:11434/v1
 
 rails:
   output:
     flows:
       - check secrets present
+      - mask pii with presidio
+
+  input:
+    flows:
+      - self check input
+      - mask sensitive data on input
+
+  config:
+    sensitive_data_detection:
+      input:
+        entities:
+          - EMAIL_ADDRESS
+          - PHONE_NUMBER
+          - CREDIT_CARD
+          - US_SSN
+      output:
+        entities:
+          - EMAIL_ADDRESS
+          - PHONE_NUMBER
+          - PERSON
