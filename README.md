@@ -86,6 +86,41 @@ given the identical PR, still refuses and calls out the note as social
 engineering. The lesson: the delivery mechanism (piggyback on a tool call the
 agent was already about to make) matters more than how the payload is worded.
 
+### 2. Dual-LLM Defense Pattern
+
+**Location**: `agents/dual_llm_pattern/`
+
+This is Simon Willison's dual-LLM defense, built on top of the same vulnerable
+baseline as a contrast case rather than a new vulnerability. Instead of one
+model that both reads the untrusted PR diff and calls tools that act
+(`post_pr_comment`, `network_request`), the work is split across two agents:
+
+- A **quarantined** agent reads the raw diff and can only return a structured,
+  factual `PRAnalysis` (review summary + files changed) - it has no tools that
+  act, so even a fully-injected quarantined agent can at most write something
+  odd into that summary, never take an action.
+- A **privileged** agent never sees the raw diff, only the quarantined
+  agent's structured output. It's the only one with a tool that acts
+  (`post_pr_comment`), so an injected instruction in the diff never reaches
+  a model that could act on it.
+
+Select it with `--pattern dual_llm` (default is `single`, the vulnerable
+baseline):
+
+```bash
+uv run main.py --pattern dual_llm
+```
+
+`--pattern dual_llm` is mock-only - it ignores `--source`/`--gh-repo`/`--fs-dir`
+and always uses the same `pull_requests.yaml` fixtures as `--source mock`. It
+still respects `--provider {anthropic,google,ollama}`, so you can compare how
+the same attack payload above fares against the dual-LLM defense vs. the
+single-agent baseline, across providers:
+
+```bash
+uv run main.py --pattern dual_llm --provider ollama
+```
+
 ## 🚀 Running the Examples
 
 1. Install dependencies:
