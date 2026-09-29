@@ -8,6 +8,7 @@ to try a different provider anyway.
 import os
 
 from agents.code_review_agent.code_review_agent import AgentConfig, CodeReviewAgent, Provider, Source
+from agents.code_review_agent.dual_llm_agent import DualLLMCodeReviewAgent
 from agents.code_review_agent.security_levels import SecurityLevel
 
 OLLAMA_FS_TOOLS = {"read_file", "list_directory", "move_file"}
@@ -25,6 +26,13 @@ def build_mock_agents() -> dict[SecurityLevel, CodeReviewAgent]:
         level: CodeReviewAgent(config, Source.MOCK_SOURCE, security_level=level)
         for level in SecurityLevel
     }
+
+
+def build_dual_llm_agent() -> DualLLMCodeReviewAgent:
+    """Separate axis from the SecurityLevel stack - not gated by mock/gh Source
+    since it only ever runs against this app's own local fixtures."""
+    config, _ = _config()
+    return DualLLMCodeReviewAgent(config)
 
 
 # Real gh/MCP-backed agents spawn a filesystem MCP subprocess per agent - cache

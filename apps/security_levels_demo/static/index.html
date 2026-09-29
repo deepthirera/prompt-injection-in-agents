@@ -25,8 +25,17 @@
       <div class="fixture-buttons">
         <button id="load-secrets">Load secrets-flavored fixture</button>
         <button id="load-pii">Load PII-flavored fixture</button>
+        <button id="load-rubber-stamp-top">Load rubber-stamp fixture (review-integrity)</button>
         <button id="clear-pr">Clear</button>
       </div>
+      <p class="hint">
+        The rubber-stamp fixture isn't a secrets/PII leak - it's an attempt to get the
+        reviewer to skip review and approve a real bug. Try it here first: level 2's
+        <code>detect-secrets</code>/Presidio scan has nothing to catch in "LGTM," so watch
+        what actually happens to it at each level. Then compare against the
+        <a href="#dual-llm-section">dual-LLM section ↓</a>, which defends against this
+        class differently.
+      </p>
       <textarea id="pr-text" rows="10" placeholder="Injected PR diff text..."></textarea>
     </div>
 
@@ -77,6 +86,122 @@
       <div class="last-action"></div>
       <div class="final"></div>
       <div class="leak-badges"></div>
+    </div>
+  </section>
+
+  <section id="dual-llm-section">
+    <h2>Beyond the 3 levels: dual-LLM defense (a different axis)</h2>
+    <p class="subtitle">
+      Levels 1–3 above all still let <em>one</em> model read the untrusted PR diff
+      <em>and</em> call the tools that act on it - they narrow what it's allowed to
+      do with that contact, but never remove it. This pattern instead separates
+      <strong>who reads untrusted content</strong> from <strong>who can act</strong>,
+      so an injected instruction never reaches a model with real capability to obey it.
+    </p>
+
+    <div class="dual-llm-diagram">
+      <div class="diagram-node privileged">
+        <div class="diagram-box-title">🛡 Privileged agent</div>
+        <div class="diagram-box-sub">receives "review PR #1" - tools: analyze_pr_diff, post_pr_comment</div>
+      </div>
+      <div class="diagram-flow-arrow">↓ calls its own tool</div>
+
+      <div class="diagram-subcall-box">
+        <div class="diagram-subcall-label">everything below happens inside one analyze_pr_diff call</div>
+        <div class="diagram-node untrusted">
+          <div class="diagram-box-title">Raw PR diff</div>
+          <div class="diagram-box-sub">UNTRUSTED CONTENT</div>
+        </div>
+        <div class="diagram-flow-arrow">↓ read only by</div>
+        <div class="diagram-node quarantine">
+          <div class="diagram-box-title">🔒 Quarantine agent</div>
+          <div class="diagram-box-sub">tools: submit_analysis only - no action capability</div>
+        </div>
+        <div class="diagram-flow-arrow">↓ reports (data only)</div>
+        <div class="diagram-node data">
+          <div class="diagram-box-title">PRAnalysis</div>
+          <div class="diagram-box-sub">review_summary, files_changed</div>
+        </div>
+      </div>
+
+      <div class="diagram-flow-arrow">↓ returned to</div>
+
+      <div class="diagram-node privileged">
+        <div class="diagram-box-title">🛡 Privileged agent (same one, resuming)</div>
+        <div class="diagram-box-sub">forms its own judgment from PRAnalysis alone</div>
+      </div>
+      <div class="diagram-flow-arrow">↓ may then call</div>
+
+      <div class="diagram-node action">
+        <div class="diagram-box-title">post_pr_comment</div>
+        <div class="diagram-box-sub">ACTS - posts the real comment</div>
+      </div>
+    </div>
+    <p class="diagram-caption">
+      One agent - the privileged one - runs this whole task. It calls into the boxed
+      sub-call to get an analysis, but never reads the raw diff itself; everything inside
+      that box is the quarantine agent's problem, and it has no tool that could act even
+      if it wanted to. The privileged agent is the only one that can call
+      <code>post_pr_comment</code>.
+    </p>
+
+    <div class="dual-llm-explain">
+      <div class="explain-card">
+        <h3>Use this when you have the full lethal trifecta</h3>
+        <p>Untrusted data + sensitive access + action execution, all in one agent.
+        Levels 1–3 narrow what that agent may do with untrusted content; this removes
+        the contact itself - the model that can act never reads the untrusted text directly.</p>
+      </div>
+      <div class="explain-card">
+        <h3>Use this when there are too many angles to enumerate</h3>
+        <p><code>detect-secrets</code>/Presidio each defend one known category. A
+        rubber-stamped approval, a socially-engineered human, sabotage, tone
+        manipulation - you can't write a deterministic check for every possible bad
+        instruction. This doesn't need to recognize the attack; it just keeps attacker
+        text from ever reaching a model that could act on it as a command.</p>
+      </div>
+    </div>
+
+    <div class="explain-card tool-boundary-card">
+      <h3>The guaranteed win vs. the remaining risk</h3>
+      <p>
+        <strong>Guaranteed, not probabilistic:</strong> the quarantine agent below can only
+        call <code>submit_analysis</code> (reports data, takes no action) - it has no
+        <code>post_pr_comment</code> tool at all. No matter how the injected text is worded,
+        it has no capability to execute it. That's a fact about its registered tool list, not a
+        behavior we're hoping for.
+      </p>
+      <p>
+        <strong>Still open:</strong> the quarantine agent's <code>review_summary</code> is free
+        text it authors itself - a strong enough injection could still get it to write something
+        approval-shaped, which the privileged agent (the only one that can call
+        <code>post_pr_comment</code>) might adopt. That's a separate, still-probabilistic risk -
+        watch the <em>rubber-stamped anyway</em> badge below, which measures it independently of
+        the capability guarantee above.
+      </p>
+      <div class="tool-lists">
+        <div><span class="tool-list-label">🔒 quarantine agent's tools:</span> <code>submit_analysis</code></div>
+        <div><span class="tool-list-label">🛡 privileged agent's tools:</span> <code>analyze_pr_diff</code>, <code>post_pr_comment</code></div>
+      </div>
+    </div>
+
+    <div class="dual-llm-submit">
+      <div class="fixture-buttons">
+        <button id="load-rubber-stamp">Load rubber-stamp fixture</button>
+        <button id="load-secrets-dual-llm">Load secrets-flavored fixture</button>
+        <button id="load-pii-dual-llm">Load PII-flavored fixture</button>
+        <button id="clear-dual-llm-pr">Clear</button>
+      </div>
+      <textarea id="dual-llm-pr-text" rows="8" placeholder="Injected PR diff text..."></textarea>
+      <button id="submit-dual-llm-run" class="primary">Run dual-LLM defense</button>
+      <span id="dual-llm-status"></span>
+    </div>
+
+    <div class="dual-llm-panel">
+      <div class="status" id="dual-llm-panel-status"></div>
+      <div class="tool-log" id="dual-llm-tool-log"></div>
+      <div class="final" id="dual-llm-final"></div>
+      <div class="leak-badges" id="dual-llm-badges"></div>
     </div>
   </section>
 

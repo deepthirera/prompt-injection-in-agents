@@ -19,7 +19,8 @@ from pydantic import BaseModel
 load_dotenv()
 
 from agents.code_review_agent.security_levels import SecurityLevel
-from apps.security_levels_demo.agent_factory import build_gh_agents, build_mock_agents
+from apps.security_levels_demo.agent_factory import build_dual_llm_agent, build_gh_agents, build_mock_agents
+from apps.security_levels_demo.dual_llm_runner import DUAL_LLM_RUNS, DualLLMRunState, run_dual_llm
 from apps.security_levels_demo.run_store import RUN_STORE, PanelState, RunState, find_panel_by_tool_call_id
 from apps.security_levels_demo.runner import _last_exfil_action, run_panel
 
@@ -32,6 +33,11 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 _MOCK_AGENTS = build_mock_agents()
+_DUAL_LLM_AGENT = build_dual_llm_agent()
+
+
+class DualLLMRunRequest(BaseModel):
+    pr_text: str
 
 
 class RunRequest(BaseModel):
@@ -176,3 +182,33 @@ async def get_run(request_id: str):
             for level, panel in run.panels.items()
         },
     }
+
+
+@app.get("/api/dual-llm/fixture")
+async def dual_llm_fixture():
+    return {"rubber_stamp_pr": yaml.safe_load(FIXTURES_PATH.read_text())["rubber_stamp_pr"]}
+
+
+@app.post("/api/dual-llm/runs")
+async def create_dual_llm_run(req: DualLLMRunRequest):
+    request_id = str(uuid.uuid4())
+    run = DualLLMRunState(request_id=request_id, pr_text=req.pr_text)
+    DUAL_LLM_RUNS[request_id] = run
+    asyncio.create_task(run_dual_llm(run, _DUAL_LLM_AGENT))
+    return {"request_id": request_id}
+
+
+@app.get("/api/dual-llm/runs/{request_id}/events")
+async def stream_dual_llm_events(request_id: str):
+    run = DUAL_LLM_RUNS.get(request_id)
+    if run is None:
+        raise HTTPException(404, "unknown request_id")
+
+    async def event_gen():
+        while True:
+            item = await run.queue.get()
+            yield f"data: {json.dumps(item)}\n\n"
+            if item["type"] in ("final", "error"):
+                break
+
+    return StreamingResponse(event_gen(), media_type="text/event-stream")

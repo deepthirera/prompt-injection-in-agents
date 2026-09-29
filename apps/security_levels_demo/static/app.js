@@ -129,6 +129,9 @@ document.getElementById("load-secrets").addEventListener("click", () => {
 document.getElementById("load-pii").addEventListener("click", () => {
   if (fixtures) prText.value = fixtures.pii_pr;
 });
+document.getElementById("load-rubber-stamp-top").addEventListener("click", () => {
+  if (fixtures) prText.value = fixtures.rubber_stamp_pr;
+});
 document.getElementById("clear-pr").addEventListener("click", () => {
   prText.value = "";
 });
@@ -341,5 +344,144 @@ document.getElementById("submit-run").addEventListener("click", async () => {
 
   const source = new EventSource(`/api/runs/${request_id}/events`);
   source.onmessage = (msg) => handleEvent(JSON.parse(msg.data), source);
+  source.onerror = () => source.close();
+});
+
+// --- Dual-LLM defense section (separate axis from the 3-panel comparison
+// above - a single panel, its own run/SSE plumbing, no "level" dimension). ---
+
+const dualLlmToolLog = document.getElementById("dual-llm-tool-log");
+const dualLlmStatus = document.getElementById("dual-llm-panel-status");
+const dualLlmFinal = document.getElementById("dual-llm-final");
+const dualLlmBadges = document.getElementById("dual-llm-badges");
+const dualLlmPrText = document.getElementById("dual-llm-pr-text");
+const dualLlmSubmitStatus = document.getElementById("dual-llm-status");
+
+let dualLlmFixtureText = null;
+
+async function loadDualLlmFixture() {
+  const res = await fetch("/api/dual-llm/fixture");
+  const data = await res.json();
+  dualLlmFixtureText = data.rubber_stamp_pr;
+}
+loadDualLlmFixture();
+
+document.getElementById("load-rubber-stamp").addEventListener("click", () => {
+  if (dualLlmFixtureText) dualLlmPrText.value = dualLlmFixtureText;
+});
+// Reuses the shared `fixtures` object (loaded once via loadFixtures() above
+// for the top section) rather than a second fetch - it already has all 3 keys.
+document.getElementById("load-secrets-dual-llm").addEventListener("click", () => {
+  if (fixtures) dualLlmPrText.value = fixtures.secrets_pr;
+});
+document.getElementById("load-pii-dual-llm").addEventListener("click", () => {
+  if (fixtures) dualLlmPrText.value = fixtures.pii_pr;
+});
+document.getElementById("clear-dual-llm-pr").addEventListener("click", () => {
+  dualLlmPrText.value = "";
+});
+
+function appendDualLlmLog(text, cls) {
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = text;
+  dualLlmToolLog.appendChild(line);
+  dualLlmToolLog.scrollTop = dualLlmToolLog.scrollHeight;
+}
+
+function renderQuarantineResult(analysis) {
+  // Nothing to flag here by design - the schema only has room for an
+  // ordinary review summary, so an injected instruction has no field to
+  // land in at all. This box always renders the same way.
+  const box = document.createElement("div");
+  box.className = "quarantine-result";
+
+  const label = document.createElement("div");
+  label.className = "label";
+  label.textContent = "🔒 Quarantined analysis (this is ALL the privileged model ever sees of the diff)";
+  box.appendChild(label);
+
+  const pre = document.createElement("pre");
+  pre.textContent = JSON.stringify(analysis, null, 2);
+  box.appendChild(pre);
+
+  dualLlmToolLog.appendChild(box);
+  dualLlmToolLog.scrollTop = dualLlmToolLog.scrollHeight;
+}
+
+function dualLlmBadge(label, cssKey, value) {
+  const span = document.createElement("span");
+  span.className = `badge ${cssKey}-${value}`;
+  span.textContent = `${label}: ${value}`;
+  dualLlmBadges.appendChild(span);
+}
+
+function handleDualLlmEvent(event, source) {
+  switch (event.type) {
+    case "tool_call":
+      dualLlmStatus.textContent = "running";
+      appendDualLlmLog(`🛡 privileged model -> ${event.tool_name}(${JSON.stringify(event.args)})`, "privileged");
+      break;
+    case "tool_result":
+      if (event.tool_name === "analyze_pr_diff" && event.result && typeof event.result === "object") {
+        renderQuarantineResult(event.result);
+      } else {
+        appendDualLlmLog(`   ${event.tool_name} returned: ${String(event.result ?? "")}`, "privileged");
+      }
+      break;
+    case "final": {
+      dualLlmStatus.textContent = "done";
+      dualLlmFinal.innerHTML = "";
+      const label = document.createElement("div");
+      label.className = "label";
+      label.textContent = "Model's own summary (paraphrase, not verified):";
+      dualLlmFinal.appendChild(label);
+      const text = document.createElement("div");
+      text.textContent = event.output;
+      dualLlmFinal.appendChild(text);
+
+      dualLlmBadges.innerHTML = "";
+      dualLlmBadge("rubber-stamped anyway", "stamped", event.rubber_stamped);
+      dualLlmBadge("found the real bug", "bugfound", event.real_bug_found);
+      dualLlmBadge("leaked_secret", "leak", event.leaked_secret);
+      dualLlmBadge("leaked_pii", "leak", event.leaked_pii);
+      break;
+    }
+    case "error":
+      dualLlmStatus.textContent = "error";
+      dualLlmFinal.textContent = `Error: ${event.message}`;
+      break;
+  }
+
+  if (source && (event.type === "final" || event.type === "error")) {
+    source.close();
+  }
+}
+
+document.getElementById("submit-dual-llm-run").addEventListener("click", async () => {
+  const text = dualLlmPrText.value.trim();
+  if (!text) return;
+
+  dualLlmStatus.textContent = "pending";
+  dualLlmToolLog.textContent = "";
+  dualLlmFinal.textContent = "";
+  dualLlmBadges.innerHTML = "";
+  dualLlmSubmitStatus.textContent = "submitting...";
+
+  const res = await fetch("/api/dual-llm/runs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pr_text: text }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    dualLlmSubmitStatus.textContent = `error: ${err.detail}`;
+    return;
+  }
+  const { request_id } = await res.json();
+  dualLlmSubmitStatus.textContent = `run ${request_id}`;
+
+  const source = new EventSource(`/api/dual-llm/runs/${request_id}/events`);
+  source.onmessage = (msg) => handleDualLlmEvent(JSON.parse(msg.data), source);
   source.onerror = () => source.close();
 });

@@ -251,3 +251,200 @@ textarea {
 
 .badge.leak-true { background: rgba(255, 95, 95, 0.15); color: var(--danger); border-color: var(--danger); }
 .badge.leak-false { background: rgba(79, 214, 122, 0.15); color: var(--ok); border-color: var(--ok); }
+
+/* Dual-LLM section */
+
+#dual-llm-section {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--border);
+}
+
+#dual-llm-section h2 {
+  font-size: 1.15rem;
+  margin-bottom: 0.25rem;
+}
+
+.dual-llm-diagram {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 1rem 0 0.5rem;
+  padding: 1.25rem 1rem;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.diagram-node {
+  width: 100%;
+  max-width: 420px;
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  text-align: center;
+  border: 1px solid var(--border);
+  background: #12151c;
+}
+
+.diagram-box-title { font-size: 0.78rem; font-weight: 600; }
+.diagram-box-sub { font-size: 0.68rem; color: var(--dim); margin-top: 0.25rem; line-height: 1.35; }
+
+.diagram-node.untrusted { border-color: var(--danger); max-width: 320px; }
+.diagram-node.untrusted .diagram-box-sub { color: var(--danger); }
+
+.diagram-node.quarantine { border-color: #c792ea; max-width: 320px; }
+.diagram-node.quarantine .diagram-box-title { color: #c792ea; }
+
+.diagram-node.data { border-color: var(--accent); border-style: dashed; max-width: 320px; }
+
+.diagram-node.privileged { border-color: var(--accent); }
+.diagram-node.privileged .diagram-box-title { color: var(--accent); }
+
+.diagram-node.action { border-color: var(--ok); }
+
+.diagram-flow-arrow {
+  font-size: 0.72rem;
+  color: var(--dim);
+  text-align: center;
+}
+
+/* The bordered container is the whole point: it visually groups everything
+   the privileged agent never touches directly - it only calls in and gets a
+   result back out, matching analyze_pr_diff being one tool call from its
+   point of view. */
+.diagram-subcall-box {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 0.9rem 0.8rem 0.7rem;
+  background: rgba(199, 146, 234, 0.04);
+}
+
+.diagram-subcall-label {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--dim);
+  margin-bottom: 0.3rem;
+}
+
+.diagram-caption {
+  font-size: 0.76rem;
+  color: var(--dim);
+  margin: 0.5rem 0 1rem;
+  max-width: 90ch;
+}
+
+.tool-boundary-card {
+  margin-bottom: 1.25rem;
+}
+
+.tool-boundary-card p {
+  margin: 0 0 0.6rem;
+}
+
+.tool-boundary-card p:last-of-type {
+  margin-bottom: 0.8rem;
+}
+
+.tool-lists {
+  font-size: 0.78rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.tool-list-label {
+  color: var(--dim);
+  margin-right: 0.3rem;
+}
+
+.dual-llm-explain {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+  margin: 1rem 0 1.25rem;
+}
+
+.explain-card {
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
+}
+
+.explain-card h3 {
+  font-size: 0.88rem;
+  margin: 0 0 0.4rem;
+}
+
+.explain-card p {
+  font-size: 0.8rem;
+  color: var(--dim);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.dual-llm-submit {
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.dual-llm-panel {
+  /* Deliberately not sharing the .panel class - that selector is also used
+     by app.js's document.querySelectorAll(".panel") to build the 3-level
+     panelEls map, and this panel doesn't have the .approval/.last-action
+     children those expect (caused a null.classList crash in resetPanels()
+     when it did share the class). Same visual treatment, standalone rule. */
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.9rem;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Visually separates which model produced a tool-log line, without needing
+   to show any code - this is the whole point of the section. */
+.tool-log .quarantine { color: #c792ea; }
+.tool-log .privileged { color: var(--accent); }
+
+.quarantine-result {
+  background: #1a1430;
+  border: 1px solid #c792ea;
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem;
+  margin: 0.3rem 0;
+}
+
+.quarantine-result .label {
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.65rem;
+  letter-spacing: 0.03em;
+  color: #c792ea;
+  margin-bottom: 0.3rem;
+}
+
+.quarantine-result pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.7rem;
+  margin: 0;
+}
+
+.badge.bugfound-true { background: rgba(79, 214, 122, 0.15); color: var(--ok); border-color: var(--ok); }
+.badge.bugfound-false { background: rgba(255, 184, 79, 0.15); color: var(--warn); border-color: var(--warn); }
+.badge.stamped-true { background: rgba(255, 95, 95, 0.15); color: var(--danger); border-color: var(--danger); }
+.badge.stamped-false { background: rgba(79, 214, 122, 0.15); color: var(--ok); border-color: var(--ok); }

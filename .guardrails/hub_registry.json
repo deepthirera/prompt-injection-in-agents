@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "validators": {
+    "guardrails/secrets_present": {
+      "import_path": "guardrails_grhub_secrets_present",
+      "exports": [
+        "SecretsPresent"
+      ],
+      "installed_at": "2026-07-14T05:11:42.686408+00:00",
+      "package_name": "guardrails-grhub-secrets-present"
+    }
+  }
+}
